@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D30 Etiketten</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3dde3;--card:#fff;--ink:#33202a;--acc:#a8234f}
+@media(prefers-color-scheme:dark){:root{--bg:#2a1c23;--card:#3a2831;--ink:#f8e9ee;--acc:#d9557e}}
+body{margin:0 auto;max-width:560px;padding:16px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+h1{font-size:1.4rem}
+#tape{background:var(--card);border-radius:10px;padding:18px 8px;overflow-x:auto;text-align:center}
+canvas{background:#fff;border-radius:8px;box-shadow:0 2px 8px #0004;height:96px;max-width:none}
+label{display:block;margin:12px 0 4px}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid #9996;border-radius:8px;padding:10px;width:100%;box-sizing:border-box}
+.row{display:flex;gap:8px;align-items:end}.row>*{flex:1}
+button{margin-top:10px;cursor:pointer}
+#print{background:var(--acc);color:#fff;font-weight:700}
+</style></head><body>
+<h1>D30 Etiketten</h1>
+<select id="lang"><option value="de">Deutsch</option><option value="tr">Türkçe</option></select>
+<div id="tape"><canvas id="c" height="96"></canvas></div>
+<label for="text">Text (bei QR-Code und Barcode auch der Inhalt)</label>
+<textarea id="text" rows="2">Test</textarea>
+<button id="date">Datum einfügen</button>
+<div id="wifi" hidden><label for="ssid">WLAN-Name</label><input id="ssid"><label for="pass">WLAN-Passwort</label><input id="pass" type="password"></div>
+<label for="liste">Liste drucken</label><select id="liste"><option value="0">Alles auf ein Etikett</option><option value="1">Jede Zeile ein Etikett</option></select>
+<label for="start">Startnummer (schreibe {nr} in den Text)</label><input id="start" type="number" value="1">
+<div class="row">
+<div><label for="type">Art</label><select id="type"><option value="text">Text</option><option value="qr">QR-Code + Text</option><option value="nurqr">Nur QR-Code</option><option value="bar">Barcode</option><option value="wlan">WLAN-QR-Code</option></select></div>
+<div><label for="len">Länge (mm)</label><input id="len" type="number" value="40" min="15" max="100"></div>
+<div><label for="n">Anzahl</label><input id="n" type="number" value="1" min="1" max="20"></div>
+</div>
+<div class="row">
+<div><label for="size">Schriftgröße</label><input id="size" type="range" min="16" max="90" value="56"></div>
+<div><label for="frame">Rahmen</label><select id="frame"><option value="0">ohne</option><option value="1">mit</option></select></div>
+</div>
+<label for="smile">Smiley (nur bei Art „Text“)</label>
+<select id="smile"><option value="">ohne</option><option value="lach">🙂 Lachen</option><option value="zwinker">😉 Zwinkern</option><option value="traurig">🙁 Traurig</option><option value="herz">❤️ Herz</option><option value="stern">⭐ Stern</option><option value="katze">🐱 Katze</option><option value="grins">😃 Grinsen</option><option value="cool">😎 Cool</option><option value="wow">😮 Überrascht</option><option value="schlaf">😴 Schlafen</option><option value="liebe">😍 Verliebt</option><option value="zunge">😛 Zunge raus</option><option value="wut">😠 Wütend</option><option value="hund">🐶 Hund</option><option value="sonne">☀️ Sonne</option><option value="blume">🌸 Blume</option></select>
+<label for="img">Logo oder Bild (nur bei Art „Text“)</label><input id="img" type="file" accept="image/*">
+<button id="conn">Drucker verbinden</button>
+<button id="print">Drucken</button>
+<p id="msg" role="status"></p>
+<label for="tpl">Vorlagen</label>
+<div class="row"><select id="tpl"></select><button id="save">Vorlage speichern</button></div>
+
+<script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.5/JsBarcode.all.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), c=$('c'), g=c.getContext('2d');
+const FIELDS=['text','type','len','size','frame','smile','liste','start','ssid'];
+let logo=null, chr=null, busy=false;
+const TR={"D30 Etiketten": "D30 Etiket", "Text (bei QR-Code und Barcode auch der Inhalt)": "Metin (QR ve barkod içeriği de)", "Datum einfügen": "Tarih ekle", "WLAN-Name": "Wi-Fi adı", "WLAN-Passwort": "Wi-Fi şifresi", "Liste drucken": "Liste yazdır", "Alles auf ein Etikett": "Hepsi tek etikete", "Jede Zeile ein Etikett": "Her satır ayrı etiket", "Startnummer (schreibe {nr} in den Text)": "Başlangıç numarası (metne {nr} yaz)", "Art": "Tür", "Text": "Metin", "QR-Code + Text": "QR kod + metin", "Barcode": "Barkod", "WLAN-QR-Code": "Wi-Fi QR kodu", "Länge (mm)": "Uzunluk (mm)", "Anzahl": "Adet", "Schriftgröße": "Yazı boyutu", "Rahmen": "Çerçeve", "ohne": "yok", "mit": "var", "Smiley (nur bei Art „Text“)": "Emoji (sadece „Metin“ türünde)", "Logo oder Bild (nur bei Art „Text“)": "Logo veya resim (sadece „Metin“ türünde)", "Drucken": "Yazdır", "Nur QR-Code": "Sadece QR kod", "Drucker verbinden": "Yazıcıya bağlan", "Verbunden.": "Bağlandı.", "Bitte zuerst den Drucker verbinden.": "Önce yazıcıya bağlan.", "Verbinden ging nicht": "Bağlanamadı", "Vorlagen": "Şablonlar", "Vorlage speichern": "Şablonu kaydet", "Vorlage wählen": "Şablon seç", "Verbinde …": "Bağlanıyor …", "Drucke": "Yazdırılıyor", "Gesendet.": "Gönderildi.", "Vorlage gespeichert.": "Şablon kaydedildi.", "Speichern geht in diesem Browser nicht.": "Bu tarayıcıda kaydedilemiyor.", "Dieser Browser kann kein Bluetooth. Nimm Chrome oder Edge.": "Bu tarayıcıda Bluetooth yok. Chrome veya Edge kullan.", "Offline bereit.": "Çevrimdışı hazır.", "Offline-Speicher geht in diesem Browser nicht.": "Bu tarayıcıda çevrimdışı kayıt yok.", "Das lässt sich nicht darstellen. Prüfe den Text oder die Internetverbindung.": "Gösterilemiyor. Metni veya interneti kontrol et.", "Drucken ging nicht": "Yazdırılamadı", "🙂 Lachen": "🙂 Gülen", "😉 Zwinkern": "😉 Göz kırpan", "🙁 Traurig": "🙁 Üzgün", "❤️ Herz": "❤️ Kalp", "⭐ Stern": "⭐ Yıldız", "🐱 Katze": "🐱 Kedi", "😃 Grinsen": "😃 Sırıtan", "😎 Cool": "😎 Havalı", "😮 Überrascht": "😮 Şaşkın", "😴 Schlafen": "😴 Uyuyan", "😍 Verliebt": "😍 Âşık", "😛 Zunge raus": "😛 Dil çıkaran", "😠 Wütend": "😠 Kızgın", "🐶 Hund": "🐶 Köpek", "☀️ Sonne": "☀️", "🌸 Blume": "🌸 Çiçek"};
+const tr=t=>$('lang').value==='tr'&&TR[t]||t;
+const texte=[...document.querySelectorAll('h1,label,button,#type option,#liste option,#frame option,#smile option')].map(e=>[e,e.textContent]);
+
+// Alle Etiketten eines Druckauftrags: Liste, Anzahl und laufende Nummer
+function items(){
+  let t=$('text').value;
+  let zeilen=$('liste').value==='1'&&$('type').value!=='wlan'?t.split('\n').filter(z=>z.trim()):[t];
+  if(!zeilen.length) zeilen=[''];
+  const n=Math.min(100,Math.max(1,+$('n').value||1)), start=Math.trunc(+$('start').value||0), out=[];
+  for(const z of zeilen) for(let k=0;k<n&&out.length<100;k++) out.push(z.replaceAll('{nr}',start+out.length));
+  return out;
+}
+const esc=v=>v.replace(/([\\;,:"])/g,'\\$1');
+
+function draw(txt){
+  $('wifi').hidden=$('type').value!=='wlan';
+  const W=Math.round(Math.min(100,Math.max(15,+$('len').value||40))*8), wlan=$('type').value==='wlan', t=wlan?$('ssid').value:typeof txt==='string'?txt:items()[0], nur=$('type').value==='nurqr', type=wlan||nur?'qr':$('type').value;
+  c.width=W; c.style.width=W+'px';
+  g.fillStyle='#fff'; g.fillRect(0,0,W,96); g.fillStyle='#000';
+  let x=8;
+  try{
+    if(type==='bar'){
+      const b=document.createElement('canvas');
+      JsBarcode(b,t.split('\n')[0],{format:'CODE128',height:60,width:2,fontSize:20,margin:0});
+      const s=Math.min(1,(W-16)/b.width);
+      g.drawImage(b,(W-b.width*s)/2,6,b.width*s,84);
+    } else {
+      if(type==='qr'&&t){
+        const d=document.createElement('div');
+        new QRCode(d,{text:unescape(encodeURIComponent(wlan?'WIFI:T:'+($('pass').value?'WPA':'nopass')+';S:'+esc(t)+';P:'+esc($('pass').value)+';;':t)),width:84,height:84,correctLevel:QRCode.CorrectLevel.L});
+        g.drawImage(d.querySelector('canvas'),nur?(W-84)/2:x,6); x+=96;
+      } else if(type==='text'&&logo){
+        const w=Math.min(W/2,logo.width*84/logo.height);
+        g.drawImage(logo,x,6,w,84); x+=w+8;
+      }
+      if(type==='text'&&$('smile').value){ smiley($('smile').value,x+42,48); x+=92; }
+      const lines=nur?[]:t.split('\n').slice(0,3), max=W-x-8;
+      let f=Math.min(+$('size').value,Math.floor(84/lines.length));
+      const set=()=>g.font='bold '+f+'px Arial';
+      set(); while(f>10&&lines.some(l=>g.measureText(l).width>max)){f--;set()}
+      g.textAlign='center'; g.textBaseline='middle';
+      lines.forEach((l,i)=>g.fillText(l,x+max/2,48+(i-(lines.length-1)/2)*f,max));
+    }
+  }catch(e){ $('msg').textContent=tr('Das lässt sich nicht darstellen. Prüfe den Text oder die Internetverbindung.'); }
+  if($('frame').value==='1'){g.lineWidth=3;g.strokeRect(2,2,W-4,92)}
+}
+
+// Smileys werden selbst gezeichnet, damit sie in Schwarz-Weiß gut aussehen
+function smiley(k,x,y){
+  g.save(); g.translate(x,y); g.lineWidth=5; g.lineCap='round'; g.beginPath();
+  const dot=a=>{g.beginPath();g.arc(a,-11,6,0,7);g.fill()};
+  const L=(...p)=>{g.beginPath();g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.stroke()};
+  const O=(a,b,r,voll)=>{g.beginPath();g.arc(a,b,r,0,7);voll?g.fill():g.stroke()};
+  const heart=(a,b,q)=>{g.save();g.translate(a,b);g.scale(q,q);g.beginPath();g.moveTo(0,36);g.bezierCurveTo(-62,-6,-30,-52,0,-18);g.bezierCurveTo(30,-52,62,-6,0,36);g.fill();g.restore()};
+  const bogen=(a,b,r,von,bis)=>{g.beginPath();g.arc(a,b,r,Math.PI*von,Math.PI*bis);g.stroke()};
+  if(['grins','cool','wow','schlaf','liebe','zunge','wut'].includes(k)){
+    O(0,0,38);
+    if(k==='cool'){g.fillRect(-27,-18,23,14);g.fillRect(4,-18,23,14);L(-36,-15,36,-15)}
+    else if(k==='schlaf'){L(-20,-10,-7,-10);L(7,-10,20,-10)}
+    else if(k==='liebe'){heart(-14,-11,.25);heart(14,-11,.25)}
+    else{O(-13,-10,5,1);O(13,-10,5,1)}
+    if(k==='wut'){L(-24,-25,-7,-17);L(24,-25,7,-17);bogen(0,29,17,1.2,1.8)}
+    else if(k==='wow') O(0,16,10);
+    else if(k==='schlaf') O(0,16,6);
+    else if(k==='grins'){g.beginPath();g.arc(0,6,23,0,Math.PI);g.fill()}
+    else if(k==='zunge'){L(-18,11,18,11);g.beginPath();g.arc(4,12,10,0,Math.PI);g.fill()}
+    else bogen(0,3,21,.15,.85);
+  }else if(k==='hund'){
+    O(0,3,30); O(-11,-5,5,1); O(11,-5,5,1); O(0,10,7,1); bogen(-7,17,7,0,1); bogen(7,17,7,0,1);
+    for(const a of [-1,1]){g.beginPath();g.ellipse(a*32,-10,10,24,-a*.4,0,7);g.fill()}
+  }else if(k==='sonne'){
+    O(0,0,18);
+    for(let i=0;i<8;i++){const a=i*Math.PI/4,c=Math.cos(a),n=Math.sin(a);L(26*c,26*n,40*c,40*n)}
+  }else if(k==='blume'){
+    for(let i=0;i<6;i++){const a=i*Math.PI/3;O(25*Math.cos(a),25*Math.sin(a),13)}
+    O(0,0,10,1);
+  }else if(k==='herz'){
+    g.moveTo(0,36); g.bezierCurveTo(-62,-6,-30,-52,0,-18); g.bezierCurveTo(30,-52,62,-6,0,36); g.fill();
+  }else if(k==='stern'){
+    for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,q=i%2?17:41;g.lineTo(q*Math.cos(a),q*Math.sin(a))}
+    g.fill();
+  }else if(k==='katze'){
+    g.lineWidth=4; g.lineJoin='round';
+    // Kopf mit Ohren
+    g.moveTo(-32,-12); g.lineTo(-30,-40); g.lineTo(-12,-28); g.quadraticCurveTo(0,-32,12,-28);
+    g.lineTo(30,-40); g.lineTo(32,-12); g.bezierCurveTo(48,48,-48,48,-32,-12); g.stroke();
+    dot(-13); dot(13);
+    g.beginPath(); g.moveTo(-5,3); g.lineTo(5,3); g.lineTo(0,9); g.fill();
+    g.lineWidth=3; g.beginPath();
+    g.moveTo(-10,17); g.quadraticCurveTo(-4,22,0,10); g.quadraticCurveTo(4,22,10,17);
+    for(const a of [-1,1]){ g.moveTo(a*17,7); g.lineTo(a*43,2); g.moveTo(a*17,14); g.lineTo(a*43,19); }
+    g.stroke();
+  }else{
+    g.arc(0,0,38,0,7); g.stroke(); dot(-13);
+    if(k==='zwinker'){g.beginPath();g.moveTo(6,-11);g.lineTo(20,-11);g.stroke()} else dot(13);
+    g.beginPath();
+    if(k==='traurig') g.arc(0,30,19,Math.PI*1.2,Math.PI*1.8); else g.arc(0,3,21,Math.PI*.15,Math.PI*.85);
+    g.stroke();
+  }
+  g.restore();
+}
+
+// Bild um 90° gedreht in 1-Bit-Zeilen (96 Punkte = 12 Byte) umwandeln
+function job(){
+  const W=c.width, p=g.getImageData(0,0,W,96).data;
+  const head=[0x1f,0x11,0x24,0x00,0x1b,0x40,0x1d,0x76,0x30,0x00,12,0,W&255,W>>8];
+  const out=new Uint8Array(head.length+W*12); out.set(head);
+  for(let r=0;r<W;r++) for(let x=0;x<96;x++){
+    const i=((95-x)*W+r)*4;
+    if(p[i]*.3+p[i+1]*.59+p[i+2]*.11<140) out[head.length+r*12+(x>>3)]|=128>>(x&7);
+  }
+  return out;
+}
+
+async function connect(){
+  if(chr&&chr.service.device.gatt.connected) return;
+  const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0xff00]});
+  const s=await (await d.gatt.connect()).getPrimaryService(0xff00);
+  chr=await s.getCharacteristic(0xff02);
+}
+
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const da=()=>!!(chr&&chr.service.device.gatt.connected);
+$('conn').onclick=async()=>{
+  if(!navigator.bluetooth){$('msg').textContent=tr('Dieser Browser kann kein Bluetooth. Nimm Chrome oder Edge.');return}
+  if(busy) return;
+  busy=true;
+  try{$('msg').textContent=tr('Verbinde …'); await connect(); $('msg').textContent=tr('Verbunden.')}
+  catch(e){chr=null;$('msg').textContent=tr('Verbinden ging nicht')+': '+e.message}
+  busy=false;
+};
+$('print').onclick=async()=>{
+  if(busy) return;
+  if(!navigator.bluetooth){$('msg').textContent=tr('Dieser Browser kann kein Bluetooth. Nimm Chrome oder Edge.');return}
+  if(!da()){$('msg').textContent=tr('Bitte zuerst den Drucker verbinden.');return}
+  busy=true;
+  try{
+    const alle=items();
+    for(let k=0;k<alle.length;k++){
+      draw(alle[k]); const data=job();
+      $('msg').textContent=tr('Drucke')+' '+(k+1)+' / '+alle.length;
+      for(let i=0;i<data.length;i+=100){
+        await chr.writeValueWithoutResponse(data.slice(i,i+100)); await wait(20);
+      }
+      await wait(1500);
+    }
+    draw();
+    $('msg').textContent=tr('Gesendet.');
+  }catch(e){chr=null;$('msg').textContent=tr('Drucken ging nicht')+': '+e.message}
+  busy=false;
+};
+
+let tpls=[];
+try{tpls=JSON.parse(localStorage.getItem('d30')||'[]')}catch(e){}
+function list(){
+  $('tpl').replaceChildren(new Option(tr('Vorlage wählen'),''),...tpls.map((t,i)=>new Option(t.text.slice(0,30),i)));
+}
+$('save').onclick=()=>{
+  tpls.push(Object.fromEntries(FIELDS.map(f=>[f,$(f).value])));
+  try{localStorage.setItem('d30',JSON.stringify(tpls));$('msg').textContent=tr('Vorlage gespeichert.')}
+  catch(e){$('msg').textContent=tr('Speichern geht in diesem Browser nicht.')}
+  list();
+};
+$('tpl').onchange=()=>{const t=tpls[$('tpl').value];if(t){FIELDS.forEach(f=>$(f).value=t[f]??(f==='liste'?'0':f==='start'?'1':''));draw()}};
+$('img').onchange=e=>{
+  const f=e.target.files[0]; if(!f){logo=null;draw();return}
+  const i=new Image(); i.onload=()=>{logo=i;draw()}; i.src=URL.createObjectURL(f);
+};
+FIELDS.forEach(f=>$(f).addEventListener('input',draw));
+function sprache(){
+  texte.forEach(([e,t])=>e.textContent=tr(t)); list();
+  try{localStorage.setItem('d30lang',$('lang').value)}catch(e){}
+}
+$('lang').onchange=sprache;
+$('date').onclick=()=>{const t=$('text');t.value+=(t.value?' ':'')+new Date().toLocaleDateString('de-DE');draw()};
+['ssid','pass','liste','start','n'].forEach(f=>$(f).addEventListener('input',draw));
+try{$('lang').value=localStorage.getItem('d30lang')||'de'}catch(e){}
+sprache(); draw();
+if('serviceWorker' in navigator && location.protocol==='https:'){
+  navigator.serviceWorker.register('sw.js')
+    .then(()=>navigator.serviceWorker.ready)
+    .then(()=>$('msg').textContent=tr('Offline bereit.'))
+    .catch(()=>$('msg').textContent=tr('Offline-Speicher geht in diesem Browser nicht.'));
+}
+</script></body></html>
