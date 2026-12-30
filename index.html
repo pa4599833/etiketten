@@ -15,7 +15,7 @@ input,select,textarea,button{font:inherit;color:inherit;background:var(--card);b
 button{margin-top:10px;cursor:pointer}
 #print{background:var(--acc);color:#fff;font-weight:700}
 </style></head><body>
-<h1>D30 Etiketten <small>V3</small></h1>
+<h1>D30 Etiketten <small>V4</small></h1>
 <select id="lang"><option value="de">Deutsch</option><option value="tr">Türkçe</option></select>
 <div id="tape"><canvas id="c" height="96"></canvas></div>
 <label for="text">Text (bei QR-Code und Barcode auch der Inhalt)</label>
@@ -45,6 +45,10 @@ button{margin-top:10px;cursor:pointer}
 <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.5/JsBarcode.all.min.js"></script>
 <script>
+window.addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='Fehler: '+e.message+' (Zeile '+e.lineno+')'});
+</script>
+<script>
+(()=>{
 const $=id=>document.getElementById(id), c=$('c'), g=c.getContext('2d');
 const FIELDS=['text','type','len','size','frame','smile','liste','start','ssid'];
 let logo=null, chr=null, busy=false;
@@ -249,4 +253,5 @@ if('serviceWorker' in navigator && location.protocol==='https:'){
     .then(()=>$('msg').textContent=tr('Offline bereit.'))
     .catch(()=>$('msg').textContent=tr('Offline-Speicher geht in diesem Browser nicht.'));
 }
+})();
 </script></body></html>
