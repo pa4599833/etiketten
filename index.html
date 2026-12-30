@@ -15,7 +15,7 @@ input,select,textarea,button{font:inherit;color:inherit;background:var(--card);b
 button{margin-top:10px;cursor:pointer}
 #print{background:var(--acc);color:#fff;font-weight:700}
 </style></head><body>
-<h1>D30 Etiketten</h1>
+<h1>D30 Etiketten <small>V3</small></h1>
 <select id="lang"><option value="de">Deutsch</option><option value="tr">Türkçe</option></select>
 <div id="tape"><canvas id="c" height="96"></canvas></div>
 <label for="text">Text (bei QR-Code und Barcode auch der Inhalt)</label>
@@ -50,7 +50,7 @@ const FIELDS=['text','type','len','size','frame','smile','liste','start','ssid']
 let logo=null, chr=null, busy=false;
 const TR={"D30 Etiketten": "D30 Etiket", "Text (bei QR-Code und Barcode auch der Inhalt)": "Metin (QR ve barkod içeriği de)", "Datum einfügen": "Tarih ekle", "WLAN-Name": "Wi-Fi adı", "WLAN-Passwort": "Wi-Fi şifresi", "Liste drucken": "Liste yazdır", "Alles auf ein Etikett": "Hepsi tek etikete", "Jede Zeile ein Etikett": "Her satır ayrı etiket", "Startnummer (schreibe {nr} in den Text)": "Başlangıç numarası (metne {nr} yaz)", "Art": "Tür", "Text": "Metin", "QR-Code + Text": "QR kod + metin", "Barcode": "Barkod", "WLAN-QR-Code": "Wi-Fi QR kodu", "Länge (mm)": "Uzunluk (mm)", "Anzahl": "Adet", "Schriftgröße": "Yazı boyutu", "Rahmen": "Çerçeve", "ohne": "yok", "mit": "var", "Smiley (nur bei Art „Text“)": "Emoji (sadece „Metin“ türünde)", "Logo oder Bild (nur bei Art „Text“)": "Logo veya resim (sadece „Metin“ türünde)", "Drucken": "Yazdır", "Nur QR-Code": "Sadece QR kod", "Drucker verbinden": "Yazıcıya bağlan", "Verbunden.": "Bağlandı.", "Bitte zuerst den Drucker verbinden.": "Önce yazıcıya bağlan.", "Verbinden ging nicht": "Bağlanamadı", "Vorlagen": "Şablonlar", "Vorlage speichern": "Şablonu kaydet", "Vorlage wählen": "Şablon seç", "Verbinde …": "Bağlanıyor …", "Drucke": "Yazdırılıyor", "Gesendet.": "Gönderildi.", "Vorlage gespeichert.": "Şablon kaydedildi.", "Speichern geht in diesem Browser nicht.": "Bu tarayıcıda kaydedilemiyor.", "Dieser Browser kann kein Bluetooth. Nimm Chrome oder Edge.": "Bu tarayıcıda Bluetooth yok. Chrome veya Edge kullan.", "Offline bereit.": "Çevrimdışı hazır.", "Offline-Speicher geht in diesem Browser nicht.": "Bu tarayıcıda çevrimdışı kayıt yok.", "Das lässt sich nicht darstellen. Prüfe den Text oder die Internetverbindung.": "Gösterilemiyor. Metni veya interneti kontrol et.", "Drucken ging nicht": "Yazdırılamadı", "🙂 Lachen": "🙂 Gülen", "😉 Zwinkern": "😉 Göz kırpan", "🙁 Traurig": "🙁 Üzgün", "❤️ Herz": "❤️ Kalp", "⭐ Stern": "⭐ Yıldız", "🐱 Katze": "🐱 Kedi", "😃 Grinsen": "😃 Sırıtan", "😎 Cool": "😎 Havalı", "😮 Überrascht": "😮 Şaşkın", "😴 Schlafen": "😴 Uyuyan", "😍 Verliebt": "😍 Âşık", "😛 Zunge raus": "😛 Dil çıkaran", "😠 Wütend": "😠 Kızgın", "🐶 Hund": "🐶 Köpek", "☀️ Sonne": "☀️", "🌸 Blume": "🌸 Çiçek"};
 const tr=t=>$('lang').value==='tr'&&TR[t]||t;
-const texte=[...document.querySelectorAll('h1,label,button,#type option,#liste option,#frame option,#smile option')].map(e=>[e,e.textContent]);
+const texte=[...document.querySelectorAll('label,button,#type option,#liste option,#frame option,#smile option')].map(e=>[e,e.textContent]);
 
 // Alle Etiketten eines Druckauftrags: Liste, Anzahl und laufende Nummer
 function items(){
@@ -164,18 +164,21 @@ function job(){
 }
 
 let schritt='';
+// Bricht ab, wenn der Browser nicht antwortet
+const frist=(p,s)=>Promise.race([p,new Promise((_,x)=>setTimeout(()=>x(new Error('Keine Antwort nach '+s+' Sekunden')),s*1000))]);
 const UUID=n=>'0000'+n+'-0000-1000-8000-00805f9b34fb';
 const fehler=e=>'['+schritt+'] '+((e&&(e.message||e.name))||String(e));
 async function connect(){
   if(chr&&chr.service.device.gatt.connected) return;
   schritt='1 Auswahl';
-  const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[UUID('ff00')]});
+  $('msg').textContent='[1] Suche Drucker …';
+  const d=await frist(navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[UUID('ff00')]}),30);
   for(let versuch=1;;versuch++){
     try{
-      schritt='2 Verbindung'; const server=await d.gatt.connect();
+      schritt='2 Verbindung'; const server=await frist(d.gatt.connect(),10);
       await new Promise(r=>setTimeout(r,600));
-      schritt='3 Druckdienst'; const dienst=await server.getPrimaryService(UUID('ff00'));
-      schritt='4 Druckkanal'; chr=await dienst.getCharacteristic(UUID('ff02'));
+      schritt='3 Druckdienst'; const dienst=await frist(server.getPrimaryService(UUID('ff00')),10);
+      schritt='4 Druckkanal'; chr=await frist(dienst.getCharacteristic(UUID('ff02')),10);
       return;
     }catch(e){ if(versuch>=3) throw e; await new Promise(r=>setTimeout(r,800)); }
   }
@@ -187,7 +190,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const da=()=>!!(chr&&chr.service.device.gatt.connected);
 $('conn').onclick=async()=>{
   if(!navigator.bluetooth){$('msg').textContent=tr('Dieser Browser kann kein Bluetooth. Nimm Chrome oder Edge.');return}
-  if(busy) return;
+  if(busy){$('msg').textContent='Läuft noch … sonst Seite neu laden.';return}
   busy=true;
   try{$('msg').textContent=tr('Verbinde …'); await connect(); $('msg').textContent=tr('Verbunden.')}
   catch(e){chr=null;$('msg').textContent=tr('Verbinden ging nicht')+': '+fehler(e)}
