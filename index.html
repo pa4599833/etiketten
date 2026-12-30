@@ -8,24 +8,42 @@
 body{margin:0 auto;max-width:560px;padding:16px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
 h1{font-size:1.4rem}
 #tape{background:var(--card);border-radius:10px;padding:18px 8px;overflow-x:auto;text-align:center}
-canvas{background:#fff;border-radius:8px;box-shadow:0 2px 8px #0004;height:96px;max-width:none}
+canvas{background:#fff;border-radius:8px;box-shadow:0 2px 8px #0004;width:100%;height:auto}
 label{display:block;margin:12px 0 4px}
 input,select,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid #9996;border-radius:8px;padding:10px;width:100%;box-sizing:border-box}
 .row{display:flex;gap:8px;align-items:end}.row>*{flex:1}
 button{margin-top:10px;cursor:pointer}
 #print{background:var(--acc);color:#fff;font-weight:700}
+.zwei{display:flex;gap:8px;flex-wrap:wrap}.zwei>*{flex:1;min-width:120px}
+.karte{position:relative;margin-bottom:4px}.karte img,.alt img{display:block;max-width:100%;height:48px;margin:0 auto 4px;background:#fff;object-fit:contain}
+.weg{width:auto;position:absolute;right:4px;top:12px;padding:2px 8px}
 </style></head><body>
-<h1>D30 Etiketten <small>V4</small></h1>
+<h1>D30 Etiketten <small>V7</small></h1>
 <select id="lang"><option value="de">Deutsch</option><option value="tr">Türkçe</option></select>
 <div id="tape"><canvas id="c" height="96"></canvas></div>
 <label for="text">Text (bei QR-Code und Barcode auch der Inhalt)</label>
 <textarea id="text" rows="2">Test</textarea>
+<div id="freibox" hidden>
+<label>Elemente mit dem Finger verschieben</label>
+<div class="zwei"><button id="addt">+ Text</button><button id="addq">+ QR-Code</button></div>
+<label for="addb">+ Bild</label><input id="addb" type="file" accept="image/*">
+<label for="ev">Inhalt des Elements</label><input id="ev" value="Test">
+<label for="es">Größe</label><input id="es" type="range" min="12" max="96" value="40">
+<button id="del">Element löschen</button>
+</div>
+<label for="csv">Excel-Liste laden (CSV)</label><input id="csv" type="file" accept=".csv,.txt,text/csv">
+<div class="zwei">
+<div><label for="font">Schriftart</label><select id="font"><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="Courier New">Courier</option><option value="Impact">Impact</option><option value="cursive">Script</option></select></div>
+<div><label for="stil">Stil</label><select id="stil"><option value="bold">fett</option><option value="normal">normal</option><option value="italic">kursiv</option><option value="italic bold">fett + kursiv</option></select></div>
+<div><label for="inv">Farben</label><select id="inv"><option value="0">Schwarz auf Weiß</option><option value="1">Weiß auf Schwarz</option></select></div>
+<div><label for="foto">Bilder</label><select id="foto"><option value="0">Normal</option><option value="1">Foto (gerastert)</option></select></div>
+</div>
 <button id="date">Datum einfügen</button>
 <div id="wifi" hidden><label for="ssid">WLAN-Name</label><input id="ssid"><label for="pass">WLAN-Passwort</label><input id="pass" type="password"></div>
 <label for="liste">Liste drucken</label><select id="liste"><option value="0">Alles auf ein Etikett</option><option value="1">Jede Zeile ein Etikett</option></select>
 <label for="start">Startnummer (schreibe {nr} in den Text)</label><input id="start" type="number" value="1">
 <div class="row">
-<div><label for="type">Art</label><select id="type"><option value="text">Text</option><option value="qr">QR-Code + Text</option><option value="nurqr">Nur QR-Code</option><option value="bar">Barcode</option><option value="wlan">WLAN-QR-Code</option></select></div>
+<div><label for="type">Art</label><select id="type"><option value="text">Text</option><option value="frei">Frei gestalten</option><option value="qr">QR-Code + Text</option><option value="nurqr">Nur QR-Code</option><option value="bar">Barcode</option><option value="wlan">WLAN-QR-Code</option></select></div>
 <div><label for="len">Länge (mm)</label><input id="len" type="number" value="40" min="15" max="100"></div>
 <div><label for="n">Anzahl</label><input id="n" type="number" value="1" min="1" max="20"></div>
 </div>
@@ -39,8 +57,12 @@ button{margin-top:10px;cursor:pointer}
 <button id="conn">Drucker verbinden</button>
 <button id="print">Drucken</button>
 <p id="msg" role="status"></p>
-<label for="tpl">Vorlagen</label>
-<div class="row"><select id="tpl"></select><button id="save">Vorlage speichern</button></div>
+<label>Zuletzt gedruckt (antippen = nochmal)</label><div id="verlauf" class="zwei"></div>
+<label for="tname">Name der Vorlage</label><input id="tname">
+<button id="save">Vorlage speichern</button>
+<div id="galerie" class="zwei" style="margin-top:8px"></div>
+<button id="export">Vorlagen sichern</button>
+<label for="import">Sicherung laden</label><input id="import" type="file" accept=".json">
 
 <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.5/JsBarcode.all.min.js"></script>
@@ -50,10 +72,205 @@ window.addEventListener('error',e=>{const m=document.getElementById('msg');if(m)
 <script>
 (()=>{
 const $=id=>document.getElementById(id), c=$('c'), g=c.getContext('2d');
-const FIELDS=['text','type','len','size','frame','smile','liste','start','ssid'];
+const FIELDS=['text','type','len','size','frame','smile','liste','start','ssid','font','stil','inv','foto'];
 let logo=null, chr=null, busy=false;
 const TR={"D30 Etiketten": "D30 Etiket", "Text (bei QR-Code und Barcode auch der Inhalt)": "Metin (QR ve barkod içeriği de)", "Datum einfügen": "Tarih ekle", "WLAN-Name": "Wi-Fi adı", "WLAN-Passwort": "Wi-Fi şifresi", "Liste drucken": "Liste yazdır", "Alles auf ein Etikett": "Hepsi tek etikete", "Jede Zeile ein Etikett": "Her satır ayrı etiket", "Startnummer (schreibe {nr} in den Text)": "Başlangıç numarası (metne {nr} yaz)", "Art": "Tür", "Text": "Metin", "QR-Code + Text": "QR kod + metin", "Barcode": "Barkod", "WLAN-QR-Code": "Wi-Fi QR kodu", "Länge (mm)": "Uzunluk (mm)", "Anzahl": "Adet", "Schriftgröße": "Yazı boyutu", "Rahmen": "Çerçeve", "ohne": "yok", "mit": "var", "Smiley (nur bei Art „Text“)": "Emoji (sadece „Metin“ türünde)", "Logo oder Bild (nur bei Art „Text“)": "Logo veya resim (sadece „Metin“ türünde)", "Drucken": "Yazdır", "Nur QR-Code": "Sadece QR kod", "Drucker verbinden": "Yazıcıya bağlan", "Verbunden.": "Bağlandı.", "Bitte zuerst den Drucker verbinden.": "Önce yazıcıya bağlan.", "Verbinden ging nicht": "Bağlanamadı", "Vorlagen": "Şablonlar", "Vorlage speichern": "Şablonu kaydet", "Vorlage wählen": "Şablon seç", "Verbinde …": "Bağlanıyor …", "Drucke": "Yazdırılıyor", "Gesendet.": "Gönderildi.", "Vorlage gespeichert.": "Şablon kaydedildi.", "Speichern geht in diesem Browser nicht.": "Bu tarayıcıda kaydedilemiyor.", "Dieser Browser kann kein Bluetooth. Nimm Chrome oder Edge.": "Bu tarayıcıda Bluetooth yok. Chrome veya Edge kullan.", "Offline bereit.": "Çevrimdışı hazır.", "Offline-Speicher geht in diesem Browser nicht.": "Bu tarayıcıda çevrimdışı kayıt yok.", "Das lässt sich nicht darstellen. Prüfe den Text oder die Internetverbindung.": "Gösterilemiyor. Metni veya interneti kontrol et.", "Drucken ging nicht": "Yazdırılamadı", "🙂 Lachen": "🙂 Gülen", "😉 Zwinkern": "😉 Göz kırpan", "🙁 Traurig": "🙁 Üzgün", "❤️ Herz": "❤️ Kalp", "⭐ Stern": "⭐ Yıldız", "🐱 Katze": "🐱 Kedi", "😃 Grinsen": "😃 Sırıtan", "😎 Cool": "😎 Havalı", "😮 Überrascht": "😮 Şaşkın", "😴 Schlafen": "😴 Uyuyan", "😍 Verliebt": "😍 Âşık", "😛 Zunge raus": "😛 Dil çıkaran", "😠 Wütend": "😠 Kızgın", "🐶 Hund": "🐶 Köpek", "☀️ Sonne": "☀️", "🌸 Blume": "🌸 Çiçek"};
 const tr=t=>$('lang').value==='tr'&&TR[t]||t;
+// Weitere Motive: Schlüssel: [Deutsch, Türkisch, Zeichnung]
+const L=(...p)=>{g.beginPath();g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.stroke()};
+const P=(...p)=>{g.beginPath();g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.closePath();g.fill()};
+const O=(x,y,r,v)=>{g.beginPath();g.arc(x,y,r,0,7);v?g.fill():g.stroke()};
+const B=(x,y,r,a,b)=>{g.beginPath();g.arc(x,y,r,Math.PI*a,Math.PI*b);g.stroke()};
+const R=(x,y,w,h,v)=>v?g.fillRect(x,y,w,h):g.strokeRect(x,y,w,h);
+const G=()=>{O(0,0,37);O(-13,-9,5,1);O(13,-9,5,1)};
+const lach=()=>B(0,3,20,.15,.85);
+const M={
+ kuss:['😘 Kuss','😘 Öpücük',()=>{O(0,0,37);O(-13,-9,5,1);L(7,-9,20,-9);B(2,11,5,1.5,.5);B(2,21,5,1.5,.5)}],
+ wein:['😢 Weinen','😢 Ağlayan',()=>{G();B(0,27,16,1.2,1.8);O(-15,8,5,1);P(-20,8,-15,-3,-10,8)}],
+ freude:['😂 Freudentränen','😂 Gülmekten ağlayan',()=>{O(0,0,37);B(-13,-6,8,1,2);B(13,-6,8,1,2);g.beginPath();g.arc(0,6,21,0,Math.PI);g.fill();O(-29,4,6,1);O(29,4,6,1)}],
+ nerd:['🤓 Brille','🤓 Gözlüklü',()=>{O(0,0,38);O(-13,-9,11);O(13,-9,11);O(-13,-9,3,1);O(13,-9,3,1);lach()}],
+ engel:['😇 Engel','😇 Melek',()=>{g.save();g.translate(0,7);g.scale(.85,.85);G();lach();g.restore();g.beginPath();g.ellipse(0,-35,20,6,0,0,7);g.stroke()}],
+ teufel:['😈 Teufelchen','😈 Şeytan',()=>{G();lach();P(-33,-20,-36,-44,-15,-33);P(33,-20,36,-44,15,-33);L(-22,-21,-7,-15);L(22,-21,7,-15)}],
+ held:['🦸 Superheld','🦸 Süper kahraman',()=>{O(0,0,37);R(-31,-19,62,18,1);g.fillStyle='#fff';O(-13,-10,4,1);O(13,-10,4,1);g.fillStyle='#000';lach();P(-6,-36,8,-36,0,-28,7,-28,-6,-20,-1,-29,-8,-29)}],
+ geist:['👻 Geist','👻 Hayalet',()=>{g.beginPath();g.moveTo(-28,38);g.lineTo(-28,-8);g.arc(0,-8,28,Math.PI,0);g.lineTo(28,38);g.lineTo(14,28);g.lineTo(0,38);g.lineTo(-14,28);g.closePath();g.stroke();O(-10,-9,5,1);O(10,-9,5,1);O(0,8,7,1)}],
+ hase:['🐰 Hase','🐰 Tavşan',()=>{for(const x of [-13,13]){g.beginPath();g.ellipse(x,-25,8,18,0,0,7);g.stroke()}O(0,14,27);O(-10,9,4,1);O(10,9,4,1);P(-5,18,5,18,0,24);B(-5,26,5,0,1);B(5,26,5,0,1)}],
+ baer:['🐻 Bär','🐻 Ayı',()=>{O(-27,-27,12,1);O(27,-27,12,1);O(0,3,34);O(-12,-6,5,1);O(12,-6,5,1);O(0,15,14);O(0,10,6,1)}],
+ panda:['🐼 Panda','🐼 Panda',()=>{O(-27,-27,13,1);O(27,-27,13,1);O(0,3,34);O(-13,-3,10,1);O(13,-3,10,1);g.fillStyle='#fff';O(-13,-4,3,1);O(13,-4,3,1);g.fillStyle='#000';O(0,15,6,1);B(0,20,9,.2,.8)}],
+ frosch:['🐸 Frosch','🐸 Kurbağa',()=>{O(-18,-23,13);O(18,-23,13);O(-18,-23,5,1);O(18,-23,5,1);g.beginPath();g.ellipse(0,10,37,25,0,0,7);g.stroke();B(0,-6,28,.25,.75)}],
+ fisch:['🐟 Fisch','🐟 Balık',()=>{g.beginPath();g.ellipse(-7,0,30,21,0,0,7);g.stroke();P(22,0,42,-20,42,20);O(-22,-5,4,1)}],
+ falter:['🦋 Schmetterling','🦋 Kelebek',()=>{O(-20,-15,18);O(20,-15,18);O(-15,18,14);O(15,18,14);L(0,-26,0,30);L(0,-26,-10,-40);L(0,-26,10,-40)}],
+ krone:['👑 Krone','👑 Taç',()=>{P(-38,22,-40,-24,-18,-2,0,-34,18,-2,40,-24,38,22);R(-38,28,76,10,1)}],
+ blitz:['⚡ Blitz','⚡ Şimşek',()=>P(6,-42,-22,6,-3,6,-10,42,22,-8,3,-8,16,-42)],
+ rakete:['🚀 Rakete','🚀 Roket',()=>{g.beginPath();g.moveTo(0,-42);g.quadraticCurveTo(26,-18,15,22);g.lineTo(-15,22);g.quadraticCurveTo(-26,-18,0,-42);g.stroke();O(0,-10,8);P(-15,6,-31,30,-14,22);P(15,6,31,30,14,22);P(-9,27,0,43,9,27)}],
+ haus:['🏠 Haus','🏠 Ev',()=>{P(-42,-6,0,-40,42,-6);R(-29,-6,58,44);R(-8,14,16,24,1)}],
+ auto:['🚗 Auto','🚗 Araba',()=>{R(-40,-2,80,22,1);L(-25,-2,-14,-24,16,-24,28,-2);L(1,-24,1,-2);for(const x of [-22,22]){g.fillStyle='#fff';O(x,22,12,1);g.fillStyle='#000';O(x,22,10);O(x,22,3,1)}}],
+ geschenk:['🎁 Geschenk','🎁 Hediye',()=>{R(-32,-10,64,48);R(-36,-22,72,12);R(-5,-22,10,60,1);O(-11,-30,8);O(11,-30,8)}],
+ musik:['🎵 Musik','🎵 Müzik',()=>{O(-18,24,11,1);O(22,16,11,1);L(-9,24,-9,-28,31,-36,31,16);L(-9,-18,31,-26)}],
+ mond:['🌙 Mond','🌙 Ay',()=>{O(0,0,36,1);g.fillStyle='#fff';O(16,-10,31,1);g.fillStyle='#000'}],
+ baum:['🎄 Tannenbaum','🎄 Çam ağacı',()=>{P(0,-42,-18,-16,18,-16);P(0,-26,-27,6,27,6);P(0,-6,-36,28,36,28);R(-6,28,12,13,1)}],
+ schnee:['❄️ Schneeflocke','❄️ Kar tanesi',()=>{for(let i=0;i<6;i++){g.save();g.rotate(i*Math.PI/3);L(0,0,0,-40);L(-10,-35,0,-25,10,-35);g.restore()}}],
+ kaffee:['☕ Kaffee','☕ Kahve',()=>{R(-30,-6,48,40,1);B(20,10,13,1.5,.5);for(const x of [-18,-6,6]){L(x,-14,x+6,-24,x,-34)}}],
+ ball:['⚽ Ball','⚽ Top',()=>{O(0,0,38);P(0,-13,13,-3,8,12,-8,12,-13,-3);L(0,-13,0,-38);L(13,-3,36,-12);L(8,12,23,31);L(-8,12,-23,31);L(-13,-3,-36,-12)}],
+ haken:['✅ Haken','✅ Onay',()=>{O(0,0,38);L(-20,1,-6,16,22,-15)}],
+ achtung:['⚠️ Achtung','⚠️ Dikkat',()=>{L(0,-38,42,34,-42,34,0,-38);R(-4,-14,8,26,1);O(0,23,5,1)}],
+ fahne_de:['🇩🇪 Deutschland','🇩🇪 Almanya',()=>{R(-42,-30,84,20,1);for(let y=-10;y<10;y+=2)for(let x=-42+(y&2);x<42;x+=4)g.fillRect(x,y,2,2);for(let y=14;y<28;y+=7)for(let x=-37;x<40;x+=8)g.fillRect(x,y,2,2);g.lineWidth=2;R(-42,-30,84,60)}],
+ fahne_tr:['🇹🇷 Türkei','🇹🇷 Türkiye',()=>{R(-42,-28,84,56,1);g.fillStyle='#fff';O(-13,0,18,1);g.fillStyle='#000';O(-8,0,14.5,1);g.fillStyle='#fff';const s=[];for(let i=0;i<10;i++){const a=Math.PI+i*Math.PI/5,q=i%2?4.2:11;s.push(15+q*Math.cos(a),q*Math.sin(a))}P(...s);g.fillStyle='#000'}]
+};
+for(const [k,[de,t]] of Object.entries(M)){$('smile').add(new Option(de,k));TR[de]=t}
+Object.assign(TR,{'Frei gestalten':'Serbest tasarım','+ Text':'+ Metin','+ QR-Code':'+ QR kod','+ Bild':'+ Resim','Inhalt des Elements':'Öğe içeriği','Größe':'Boyut','Element löschen':'Öğeyi sil','Elemente mit dem Finger verschieben':'Öğeleri parmakla taşı','Excel-Liste laden (CSV)':'Excel listesi yükle (CSV)','Schriftart':'Yazı tipi','Stil':'Stil','Farben':'Renkler','Bilder':'Resimler','Schwarz auf Weiß':'Beyaz üstüne siyah','Weiß auf Schwarz':'Siyah üstüne beyaz','Normal':'Normal','Foto (gerastert)':'Fotoğraf','fett':'kalın','normal':'normal','kursiv':'italik','fett + kursiv':'kalın + italik','Name der Vorlage':'Şablon adı','Vorlagen sichern':'Şablonları yedekle','Sicherung laden':'Yedeği yükle','Zuletzt gedruckt (antippen = nochmal)':'Son yazdırılanlar (dokun = tekrar)'});
+const lies=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const merke=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){$('msg').textContent=tr('Speichern geht in diesem Browser nicht.');return false}};
+const neu=(tag,p)=>Object.assign(document.createElement(tag),p);
+const laden=src=>new Promise((ok,x)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=x;i.src=src});
+
+// Foto-Modus: Rasterung nach Floyd-Steinberg
+function bild(img,w,h){
+  w=Math.max(1,Math.round(w));h=Math.max(1,Math.round(h));
+  const a=neu('canvas',{width:w,height:h}),q=a.getContext('2d');
+  q.fillStyle='#fff';q.fillRect(0,0,w,h);q.drawImage(img,0,0,w,h);
+  if($('foto').value!=='1') return a;
+  const d=q.getImageData(0,0,w,h),p=d.data,l=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++) l[i]=p[i*4]*.3+p[i*4+1]*.59+p[i*4+2]*.11;
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const i=y*w+x,v=l[i]<128?0:255,e=(l[i]-v)/16;
+    p[i*4]=p[i*4+1]=p[i*4+2]=v;
+    if(x<w-1)l[i+1]+=e*7;
+    if(y<h-1){if(x)l[i+w-1]+=e*3;l[i+w]+=e*5;if(x<w-1)l[i+w+1]+=e}
+  }
+  q.putImageData(d,0,0);return a;
+}
+const schrift=px=>$('stil').value+' '+px+'px '+$('font').value;
+
+// Freies Gestalten
+let elemente=[{k:'text',x:100,y:48,s:40,v:'Test'}], wahl=0, zug=null;
+function frei(nr){
+  for(const [i,e] of elemente.entries()){
+    if(e.k==='text'){
+      const t=e.v.replaceAll('{nr}',nr);g.font=schrift(e.s);g.textAlign='center';g.textBaseline='middle';
+      e.w=g.measureText(t).width;e.h=e.s;g.fillStyle='#000';g.fillText(t,e.x,e.y);
+    }else if(e.k==='qr'){
+      const d=neu('div',{});
+      new QRCode(d,{text:unescape(encodeURIComponent(e.v||' ')),width:e.s,height:e.s,correctLevel:QRCode.CorrectLevel.L});
+      e.w=e.h=e.s;g.drawImage(d.querySelector('canvas'),Math.round(e.x-e.s/2),Math.round(e.y-e.s/2));
+    }else if(e.img){
+      e.h=e.s;e.w=e.img.width*e.s/e.img.height;g.drawImage(bild(e.img,e.w,e.h),Math.round(e.x-e.w/2),Math.round(e.y-e.h/2));
+    }
+  }
+}
+function waehle(i){
+  wahl=i;const e=elemente[i];
+  $('ev').value=e&&e.k!=='bild'?e.v:'';$('es').value=e?e.s:40;
+}
+const punkt=ev=>{const r=c.getBoundingClientRect();return[(ev.clientX-r.left)*c.width/r.width,(ev.clientY-r.top)*96/r.height]};
+c.onpointerdown=ev=>{
+  if($('type').value!=='frei') return;
+  const [x,y]=punkt(ev);
+  for(let i=elemente.length-1;i>=0;i--){
+    const e=elemente[i];
+    if(Math.abs(x-e.x)<=Math.max(e.w,30)/2&&Math.abs(y-e.y)<=Math.max(e.h,30)/2){waehle(i);zug=[x-e.x,y-e.y];c.setPointerCapture(ev.pointerId);break}
+  }
+};
+c.onpointermove=ev=>{
+  if(!zug) return;
+  const [x,y]=punkt(ev),e=elemente[wahl];
+  e.x=Math.max(0,Math.min(c.width,x-zug[0]));e.y=Math.max(0,Math.min(96,y-zug[1]));draw();
+};
+c.onpointerup=c.onpointercancel=()=>zug=null;
+const dazu=(k,v,s,img)=>{elemente.push({k,v,s,img,w:s,h:s,x:c.width/2,y:48});waehle(elemente.length-1);draw()};
+$('addt').onclick=()=>dazu('text','Text',32);
+$('addq').onclick=()=>dazu('qr','https://',84);
+$('addb').onchange=async ev=>{
+  const f=ev.target.files[0];if(!f)return;
+  const i=await laden(URL.createObjectURL(f)),k=Math.min(1,200/Math.max(i.width,i.height));
+  const a=neu('canvas',{width:Math.round(i.width*k),height:Math.round(i.height*k)});
+  a.getContext('2d').drawImage(i,0,0,a.width,a.height);
+  const src=a.toDataURL();dazu('bild',src,70,await laden(src));ev.target.value='';
+};
+$('ev').oninput=()=>{const e=elemente[wahl];if(e&&e.k!=='bild'){e.v=$('ev').value;draw()}};
+$('es').oninput=()=>{const e=elemente[wahl];if(e){e.s=+$('es').value;draw()}};
+$('del').onclick=()=>{elemente.splice(wahl,1);waehle(elemente.length-1);draw()};
+
+// CSV aus Excel: jede Zeile wird ein Etikett
+$('csv').onchange=async ev=>{
+  const f=ev.target.files[0];if(!f)return;
+  const buf=await f.arrayBuffer();
+  let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){t=new TextDecoder('windows-1252').decode(buf)}
+  const trenn=t.split('\n')[0].includes(';')?';':',';
+  const zeilen=[];let z=[],w='',q=false;
+  for(let i=0;i<t.length;i++){
+    const ch=t[i];
+    if(q){if(ch==='"'&&t[i+1]==='"'){w+='"';i++}else if(ch==='"')q=false;else w+=ch}
+    else if(ch==='"'&&!w)q=true;
+    else if(ch===trenn){z.push(w);w=''}
+    else if(ch==='\n'){z.push(w);zeilen.push(z);z=[];w=''}
+    else if(ch!=='\r')w+=ch;
+  }
+  z.push(w);zeilen.push(z);
+  const fertig=zeilen.map(r=>r.filter(v=>v.trim()).join(' ').replace(/\n/g,' ')).filter(Boolean);
+  $('text').value=fertig.slice(0,100).join('\n');$('liste').value='1';$('n').value=1;draw();
+  $('msg').textContent=Math.min(100,fertig.length)+' / '+fertig.length+' ✔';ev.target.value='';
+};
+
+// Vorlagen mit Name und Vorschaubild
+let tpls=lies('d30v',null)||lies('d30',[]).map(t=>({name:t.text.slice(0,20),f:t}));
+const standard={liste:'0',start:'1',ssid:'',smile:'',frame:'0',font:'Arial',stil:'bold',inv:'0',foto:'0'};
+function list(){
+  $('galerie').replaceChildren(...tpls.map((t,i)=>{
+    const d=neu('div',{className:'karte'}),b=neu('button',{textContent:t.name}),x=neu('button',{textContent:'✕',className:'weg'});
+    if(t.bild)b.prepend(neu('img',{src:t.bild,alt:''}));
+    b.onclick=()=>nimm(t);
+    x.onclick=()=>{if(x.textContent==='✕'){x.textContent='✕ ?';return}tpls.splice(i,1);merke('d30v',tpls);list()};
+    d.append(b,x);return d;
+  }));
+}
+async function nimm(t){
+  FIELDS.forEach(f=>$(f).value=t.f[f]??standard[f]??$(f).value);
+  if(t.el){elemente=await Promise.all(t.el.map(async e=>({...e,img:e.k==='bild'?await laden(e.v):undefined})));waehle(0)}
+  draw();
+}
+$('save').onclick=()=>{
+  draw();
+  const name=$('tname').value.trim()||$('text').value.split('\n')[0].slice(0,20)||'Vorlage';
+  const t={name,f:Object.fromEntries(FIELDS.map(f=>[f,$(f).value])),bild:c.toDataURL()};
+  if($('type').value==='frei')t.el=elemente.map(({img,...e})=>e);
+  if(merke('d30v',[...tpls,t])){tpls.push(t);list();$('tname').value='';$('msg').textContent=tr('Vorlage gespeichert.')}
+};
+$('export').onclick=async()=>{
+  const f=new File([JSON.stringify(tpls)],'d30-vorlagen.json',{type:'application/json'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}return}
+  neu('a',{href:URL.createObjectURL(f),download:f.name}).click();
+};
+$('import').onchange=async ev=>{
+  try{
+    const a=JSON.parse(await ev.target.files[0].text());
+    if(!Array.isArray(a)||!a.every(t=>t&&typeof t.name==='string'&&t.f)) throw 0;
+    tpls=tpls.concat(a);merke('d30v',tpls);list();
+  }catch(e){$('msg').textContent='✖ JSON'}
+  ev.target.value='';
+};
+
+// Druckverlauf
+let verlauf=lies('d30h',[]);
+function zeigeVerlauf(){
+  $('verlauf').replaceChildren(...verlauf.map(u=>{const b=neu('button',{className:'alt'});b.append(neu('img',{src:u,alt:''}));b.onclick=()=>nochmal(u);return b}));
+}
+function inVerlauf(u){verlauf=[u,...verlauf.filter(v=>v!==u)].slice(0,6);merke('d30h',verlauf);zeigeVerlauf()}
+async function nochmal(u){
+  if(busy)return;
+  if(!da()){$('msg').textContent=tr('Bitte zuerst den Drucker verbinden.');return}
+  busy=true;
+  try{
+    const i=await laden(u);c.width=i.width;g.drawImage(i,0,0);
+    await sendeBild();$('msg').textContent=tr('Gesendet.');
+  }catch(e){$('msg').textContent=tr('Drucken ging nicht')+': '+((e&&(e.message||e.name))||String(e))}
+  busy=false;draw();
+}
+async function sendeBild(){
+  const data=job();
+  for(let i=0;i<data.length;i+=100){await senden(data.slice(i,i+100));await wait(20)}
+  await wait(1500);
+}
+zeigeVerlauf();
 const texte=[...document.querySelectorAll('label,button,#type option,#liste option,#frame option,#smile option')].map(e=>[e,e.textContent]);
 
 // Alle Etiketten eines Druckauftrags: Liste, Anzahl und laufende Nummer
@@ -61,6 +278,7 @@ function items(){
   let t=$('text').value;
   let zeilen=$('liste').value==='1'&&$('type').value!=='wlan'?t.split('\n').filter(z=>z.trim()):[t];
   if(!zeilen.length) zeilen=[''];
+  if($('type').value==='frei'){const s0=Math.trunc(+$('start').value||0);return Array.from({length:Math.min(100,Math.max(1,+$('n').value||1))},(_,k)=>String(s0+k))}
   const n=Math.min(100,Math.max(1,+$('n').value||1)), start=Math.trunc(+$('start').value||0), out=[];
   for(const z of zeilen) for(let k=0;k<n&&out.length<100;k++) out.push(z.replaceAll('{nr}',start+out.length));
   return out;
@@ -70,11 +288,13 @@ const esc=v=>v.replace(/([\\;,:"])/g,'\\$1');
 function draw(txt){
   $('wifi').hidden=$('type').value!=='wlan';
   const W=Math.round(Math.min(100,Math.max(15,+$('len').value||40))*8), wlan=$('type').value==='wlan', t=wlan?$('ssid').value:typeof txt==='string'?txt:items()[0], nur=$('type').value==='nurqr', type=wlan||nur?'qr':$('type').value;
-  c.width=W; c.style.width=W+'px';
+  c.width=W; c.style.maxWidth=W*1.6+'px';
+  const istFrei=$('type').value==='frei'; $('freibox').hidden=!istFrei; c.style.touchAction=istFrei?'none':'auto';
   g.fillStyle='#fff'; g.fillRect(0,0,W,96); g.fillStyle='#000';
   let x=8;
   try{
-    if(type==='bar'){
+    if(istFrei){ frei(t); }
+    else if(type==='bar'){
       const b=document.createElement('canvas');
       JsBarcode(b,t.split('\n')[0],{format:'CODE128',height:60,width:2,fontSize:20,margin:0});
       const s=Math.min(1,(W-16)/b.width);
@@ -86,23 +306,25 @@ function draw(txt){
         g.drawImage(d.querySelector('canvas'),nur?(W-84)/2:x,6); x+=96;
       } else if(type==='text'&&logo){
         const w=Math.min(W/2,logo.width*84/logo.height);
-        g.drawImage(logo,x,6,w,84); x+=w+8;
+        g.drawImage(bild(logo,w,84),x,6); x+=w+8;
       }
       if(type==='text'&&$('smile').value){ smiley($('smile').value,x+42,48); x+=92; }
       const lines=nur?[]:t.split('\n').slice(0,3), max=W-x-8;
       let f=Math.min(+$('size').value,Math.floor(84/lines.length));
-      const set=()=>g.font='bold '+f+'px Arial';
+      const set=()=>g.font=schrift(f);
       set(); while(f>10&&lines.some(l=>g.measureText(l).width>max)){f--;set()}
       g.textAlign='center'; g.textBaseline='middle';
       lines.forEach((l,i)=>g.fillText(l,x+max/2,48+(i-(lines.length-1)/2)*f,max));
     }
   }catch(e){ $('msg').textContent=tr('Das lässt sich nicht darstellen. Prüfe den Text oder die Internetverbindung.'); }
   if($('frame').value==='1'){g.lineWidth=3;g.strokeRect(2,2,W-4,92)}
+  if($('inv').value==='1'){g.save();g.globalCompositeOperation='difference';g.fillStyle='#fff';g.fillRect(0,0,W,96);g.restore()}
 }
 
 // Smileys werden selbst gezeichnet, damit sie in Schwarz-Weiß gut aussehen
 function smiley(k,x,y){
   g.save(); g.translate(x,y); g.lineWidth=5; g.lineCap='round'; g.beginPath();
+  if(M[k]){g.lineJoin='round'; M[k][2](); g.restore(); return}
   const dot=a=>{g.beginPath();g.arc(a,-11,6,0,7);g.fill()};
   const L=(...p)=>{g.beginPath();g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.stroke()};
   const O=(a,b,r,voll)=>{g.beginPath();g.arc(a,b,r,0,7);voll?g.fill():g.stroke()};
@@ -208,12 +430,9 @@ $('print').onclick=async()=>{
   try{
     const alle=items();
     for(let k=0;k<alle.length;k++){
-      draw(alle[k]); const data=job();
+      draw(alle[k]); if(k===0) inVerlauf(c.toDataURL());
       $('msg').textContent=tr('Drucke')+' '+(k+1)+' / '+alle.length;
-      for(let i=0;i<data.length;i+=100){
-        await senden(data.slice(i,i+100)); await wait(20);
-      }
-      await wait(1500);
+      await sendeBild();
     }
     draw();
     $('msg').textContent=tr('Gesendet.');
@@ -221,18 +440,6 @@ $('print').onclick=async()=>{
   busy=false;
 };
 
-let tpls=[];
-try{tpls=JSON.parse(localStorage.getItem('d30')||'[]')}catch(e){}
-function list(){
-  $('tpl').replaceChildren(new Option(tr('Vorlage wählen'),''),...tpls.map((t,i)=>new Option(t.text.slice(0,30),i)));
-}
-$('save').onclick=()=>{
-  tpls.push(Object.fromEntries(FIELDS.map(f=>[f,$(f).value])));
-  try{localStorage.setItem('d30',JSON.stringify(tpls));$('msg').textContent=tr('Vorlage gespeichert.')}
-  catch(e){$('msg').textContent=tr('Speichern geht in diesem Browser nicht.')}
-  list();
-};
-$('tpl').onchange=()=>{const t=tpls[$('tpl').value];if(t){FIELDS.forEach(f=>$(f).value=t[f]??(f==='liste'?'0':f==='start'?'1':''));draw()}};
 $('img').onchange=e=>{
   const f=e.target.files[0]; if(!f){logo=null;draw();return}
   const i=new Image(); i.onload=()=>{logo=i;draw()}; i.src=URL.createObjectURL(f);
