@@ -163,12 +163,25 @@ function job(){
   return out;
 }
 
+let schritt='';
+const UUID=n=>'0000'+n+'-0000-1000-8000-00805f9b34fb';
+const fehler=e=>'['+schritt+'] '+((e&&(e.message||e.name))||String(e));
 async function connect(){
   if(chr&&chr.service.device.gatt.connected) return;
-  const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0xff00]});
-  const s=await (await d.gatt.connect()).getPrimaryService(0xff00);
-  chr=await s.getCharacteristic(0xff02);
+  schritt='1 Auswahl';
+  const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[UUID('ff00')]});
+  for(let versuch=1;;versuch++){
+    try{
+      schritt='2 Verbindung'; const server=await d.gatt.connect();
+      await new Promise(r=>setTimeout(r,600));
+      schritt='3 Druckdienst'; const dienst=await server.getPrimaryService(UUID('ff00'));
+      schritt='4 Druckkanal'; chr=await dienst.getCharacteristic(UUID('ff02'));
+      return;
+    }catch(e){ if(versuch>=3) throw e; await new Promise(r=>setTimeout(r,800)); }
+  }
 }
+// Manche Browser (z. B. auf dem iPhone) kennen nur writeValue
+const senden=teil=>chr.writeValueWithoutResponse?chr.writeValueWithoutResponse(teil):chr.writeValue(teil);
 
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const da=()=>!!(chr&&chr.service.device.gatt.connected);
@@ -177,7 +190,7 @@ $('conn').onclick=async()=>{
   if(busy) return;
   busy=true;
   try{$('msg').textContent=tr('Verbinde …'); await connect(); $('msg').textContent=tr('Verbunden.')}
-  catch(e){chr=null;$('msg').textContent=tr('Verbinden ging nicht')+': '+e.message}
+  catch(e){chr=null;$('msg').textContent=tr('Verbinden ging nicht')+': '+fehler(e)}
   busy=false;
 };
 $('print').onclick=async()=>{
@@ -191,13 +204,13 @@ $('print').onclick=async()=>{
       draw(alle[k]); const data=job();
       $('msg').textContent=tr('Drucke')+' '+(k+1)+' / '+alle.length;
       for(let i=0;i<data.length;i+=100){
-        await chr.writeValueWithoutResponse(data.slice(i,i+100)); await wait(20);
+        await senden(data.slice(i,i+100)); await wait(20);
       }
       await wait(1500);
     }
     draw();
     $('msg').textContent=tr('Gesendet.');
-  }catch(e){chr=null;$('msg').textContent=tr('Drucken ging nicht')+': '+e.message}
+  }catch(e){chr=null;$('msg').textContent=tr('Drucken ging nicht')+': '+((e&&(e.message||e.name))||String(e))}
   busy=false;
 };
 
